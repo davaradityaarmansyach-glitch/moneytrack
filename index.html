@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MoneyTrack - Uji Koneksi</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:420px;margin:2rem auto;padding:0 1rem;color:#0f172a}
+h1{font-size:22px}input{display:block;width:100%;padding:10px;margin:6px 0;border:1px solid #cbd5e1;border-radius:8px;font:inherit;box-sizing:border-box}
+button{padding:9px 14px;margin:4px 4px 0 0;border:0;border-radius:999px;background:#0e3822;color:#fff;font:600 13px inherit;cursor:pointer}button.g{background:#e2e8f0;color:#0f172a}
+pre{background:#f1f5f9;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-word;min-height:60px}.ok{color:#16a34a}.er{color:#e11d48}
+</style>
+</head>
+<body>
+<h1>MoneyTrack - Uji Koneksi</h1>
+<p>Halaman sementara untuk memastikan database dan login tersambung. Tampilan lengkap menyusul di tahap berikutnya.</p>
+<input id="n" placeholder="Nama (untuk Daftar)">
+<input id="e" type="email" placeholder="Email">
+<input id="p" type="password" placeholder="Password (min. 8 karakter)">
+<button onclick="send('/api/auth/register',{name:v('n'),email:v('e'),password:v('p')})">Daftar</button>
+<button onclick="send('/api/auth/login',{email:v('e'),password:v('p')})">Masuk</button>
+<button class="g" onclick="me()">Cek Sesi</button>
+<button class="g" onclick="health()">Cek Database</button>
+<button class="g" onclick="send('/api/auth/logout',{})">Keluar</button>
+<pre id="o">Hasil akan tampil di sini.</pre>
+<script>
+const v = i => document.getElementById(i).value;
+function show(r, d) { const o = document.getElementById('o'); o.className = r.ok ? 'ok' : 'er'; o.textContent = r.status + '\n' + JSON.stringify(d, null, 2); }
+async function send(path, body) {
+  try { const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MT': '1' }, body: JSON.stringify(body) }); show(r, await r.json()); }
+  catch (e) { show({ ok: false, status: 'Gagal' }, { error: String(e) }); }
+}
+async function health() {
+  try { const r = await fetch('/api/health'); show({ ok: true, status: r.status }, await r.json()); } catch (e) { show({ ok: false, status: 'Gagal' }, { error: String(e) }); }
+}
+async function me() {
+  try { const r = await fetch('/api/auth/me'); show(r, await r.json()); } catch (e) { show({ ok: false, status: 'Gagal' }, { error: String(e) }); }
+}
+</script>
+</body>
+</html>
