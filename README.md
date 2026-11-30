@@ -30,5 +30,10 @@ Password di-hash scrypt; token sesi acak 256-bit dan hanya hash-nya yang disimpa
 ## Tahap 2 (bagian 1): dompet, transaksi, tren saldo
 Fungsi data dipanggil lewat `POST /api/rpc/<nama>` dengan body `{"args":[...]}` (butuh login). Nama dan argumennya sama dengan versi Apps Script tanpa token:
 `getData`, `getTrend`, `addTx`, `updTx`, `dupTx`, `delTx`, `addWallet`, `updWallet`, `setPrimary`, `archiveWallet`, `restoreWallet`, `deleteWallet`, `getWallet`.
-`user_id` selalu diambil dari sesi. Anggaran, target tabungan, dan transaksi rutin menyusul di bagian 2.
+`user_id` selalu diambil dari sesi. 
 Endpoint diagnosis koneksi: `GET /api/health`.
+
+## Tahap 2 (bagian 2): anggaran, target tabungan, transaksi rutin
+Tambahan fungsi rpc: `setBudget`, `delBudget`, `addGoal`, `updGoal`, `fundGoal`, `withdrawGoal`, `delGoal`, `getGoal`, `addRec`, `updRec`, `delRec`, `toggleRec`, `runRecurring`.
+- Jalankan ulang `db/schema.sql` di SQL Editor Neon (aman diulang; menambah kolom `deleted_at` pada `goals`).
+- `netlify/functions/recurring.js` berjalan otomatis tiap hari pukul 01:00 WIB dan membuat transaksi rutin yang jatuh tempo. Cek di Netlify: Logs > Functions.

@@ -137,3 +137,6 @@ select v.name, v.kind, true from (values
   ('Kesehatan','expense'),('Tagihan','expense'),('Belanja','expense'),('Sedekah / Donasi','expense'),('Kebutuhan Lainnya','expense')
 ) as v(name, kind)
 on conflict do nothing;
+
+-- Tahap 2b: target tabungan memakai soft delete agar riwayat setoran tetap ada (aman dijalankan ulang)
+alter table goals add column if not exists deleted_at timestamptz;

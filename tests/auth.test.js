@@ -8,6 +8,7 @@ function fakeRepo() {
   const users = [], sessions = new Map(), att = [];
   return {
     users, sessions,
+    ping: async () => { if (fakeRepo.pingError) throw fakeRepo.pingError; },
     async userByEmail(e) { return users.find(u => u.email === e) || null; },
     async createUser({ name, email, hash, role }) {
       if (users.some(u => u.email === email)) throw Object.assign(new Error('dup'), { code: '23505' });
@@ -106,4 +107,13 @@ test('localhost: cookie tanpa Secure agar bisa diuji lokal; error server tidak m
   assert.doesNotMatch(x.setCookie, /Secure/);
   const bad = createApi({ async userByEmail() { throw new Error('rahasia internal'); }, async attempts() { return 0; } }), res = await bad(new Request(H + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-mt': '1' }, body: '{"email":"a@b.id","password":"x"}' }));
   assert.equal(res.status, 500); assert.ok(!JSON.stringify(await res.json()).includes('rahasia'));
+});
+
+test('health: membedakan DATABASE_URL kosong, tabel belum ada, gagal konek, dan ok', async () => {
+  const get = (env, err) => { fakeRepo.pingError = err; return client(fakeRepo(), env)('/api/health', { method: 'GET' }); };
+  assert.match((await get({})).data.status, /DATABASE_URL belum diisi/);
+  assert.match((await get({ DATABASE_URL: 'x' }, Object.assign(new Error('x'), { code: '42P01' }))).data.status, /Tabel belum dibuat/);
+  assert.match((await get({ DATABASE_URL: 'x' }, Object.assign(new Error('rahasia'), { code: 'ECONNREFUSED' }))).data.status, /Gagal terhubung/);
+  const ok = await get({ DATABASE_URL: 'x' }, null); assert.equal(ok.data.status, 'ok'); fakeRepo.pingError = null;
+  assert.ok(!JSON.stringify((await get({ DATABASE_URL: 'x' }, new Error('rahasia'))).data).includes('rahasia'), 'tidak membocorkan detail error'); fakeRepo.pingError = null;
 });
