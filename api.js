@@ -3,7 +3,7 @@ import { hashPassword, verifyPassword, newToken, sha256, sessionCookie, clearCoo
 const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Router API. Semua akses data lewat `repo`, jadi logika keamanan bisa diuji tanpa database. */
-export function createApi(repo, env = {}) {
+export function createApi(repo, env = {}, service = {}) {
   const admin = String(env.ADMIN_EMAIL || '').trim().toLowerCase();
   let dummy;
   const secure = url => !['localhost', '127.0.0.1'].includes(url.hostname);
@@ -31,6 +31,13 @@ export function createApi(repo, env = {}) {
       if (req.method !== 'POST') return json(404, { error: 'Tidak ditemukan.' });
       const bad = guard(req, url); if (bad) return bad;
 
+      if (path.startsWith('/api/rpc/')) {   // fungsi data keuangan; selalu butuh sesi, user_id diambil dari sesi (bukan dari klien)
+        const name = path.slice(9), u = await current(req);
+        if (!u) return json(401, { ok: false, msg: 'SESI' });
+        if (!Object.prototype.hasOwnProperty.call(service, name)) return json(404, { ok: false, msg: 'Fungsi tidak ditemukan.' });
+        const b = await readBody(req, 20000), args = Array.isArray(b.args) ? b.args.slice(0, 6) : [];
+        return json(200, await service[name](u.id, ...args));
+      }
       if (path === '/api/auth/register') {
         const b = await readBody(req), name = String(b.name || '').trim(), email = String(b.email || '').trim().toLowerCase(), pw = String(b.password || '');
         if (await limited('register_ip', ip, 10, 60)) throw busy();

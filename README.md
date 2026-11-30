@@ -26,3 +26,9 @@
 
 ## Keamanan yang sudah ada
 Password di-hash scrypt; token sesi acak 256-bit dan hanya hash-nya yang disimpan; cookie HttpOnly, Secure, SameSite=Lax; sesi baru di setiap login/registrasi/ganti password; pembatasan percobaan login dan registrasi; perlindungan CSRF (header X-MT + cek Origin + JSON saja); semua SQL berparameter; pesan error tidak membocorkan detail server.
+
+## Tahap 2 (bagian 1): dompet, transaksi, tren saldo
+Fungsi data dipanggil lewat `POST /api/rpc/<nama>` dengan body `{"args":[...]}` (butuh login). Nama dan argumennya sama dengan versi Apps Script tanpa token:
+`getData`, `getTrend`, `addTx`, `updTx`, `dupTx`, `delTx`, `addWallet`, `updWallet`, `setPrimary`, `archiveWallet`, `restoreWallet`, `deleteWallet`, `getWallet`.
+`user_id` selalu diambil dari sesi. Anggaran, target tabungan, dan transaksi rutin menyusul di bagian 2.
+Endpoint diagnosis koneksi: `GET /api/health`.
