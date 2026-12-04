@@ -247,7 +247,21 @@ async function delRec(id) { const r = await call('delRec', id); if (r.ok) load()
 function st() {
   const t = document.documentElement.dataset.theme;
   return `<h1>Settings</h1><div class="grid"><div class="card"><h3>Profil</h3><p><b>${esc(S.u.name)}</b><br><span class="mu">Peran: ${esc(S.u.role)}</span></p><h3>Tema</h3><button class="btn ${t == 'light' ? '' : 'g'}" onclick="theme('light');render()">Terang</button> <button class="btn ${t == 'dark' ? '' : 'g'}" onclick="theme('dark');render()">Gelap</button></div>
-  <div class="card"><h3>Ganti Password</h3><input id="po" type="password" placeholder="Password lama"><input id="pn" type="password" placeholder="Password baru (min. 8)"><button class="btn" style="width:100%;margin-top:10px" onclick="pw()">Simpan</button><div id="er" class="er"></div></div></div>`;
+  <div class="card"><h3>Ganti Password</h3><input id="po" type="password" placeholder="Password lama"><input id="pn" type="password" placeholder="Password baru (min. 8)"><button class="btn" style="width:100%;margin-top:10px" onclick="pw()">Simpan</button><div id="er" class="er"></div></div>
+  <div class="card"><h3>Impor Data Lama</h3><p class="mu">Pindahkan data dari versi Google Script. Pilih berkas <b>moneytrack-export.json</b> hasil ekspor.</p><input id="imf" type="file" accept=".json,application/json"><button class="btn" style="width:100%;margin-top:10px" onclick="impStart()">Impor</button><div id="ier" class="er"></div></div></div>`;
+}
+async function impStart() {
+  const f = $('imf').files && $('imf').files[0], er = $('ier'); er.textContent = '';
+  if (!f) return er.textContent = 'Pilih berkas JSON terlebih dahulu.'; if (f.size > 2.5e6) return er.textContent = 'Berkas terlalu besar (maks. 2,5 MB).';
+  let d; try { d = JSON.parse(await f.text()); } catch (e) { return er.textContent = 'Berkas bukan JSON yang valid.'; }
+  if (!d || d.version !== 1) return er.textContent = 'Berkas bukan hasil ekspor MoneyTrack.';
+  confirmBox(`Impor data <b>${esc(d.user && d.user.email)}</b>: ${(d.wallets || []).length} dompet, ${(d.transactions || []).length} transaksi, ${(d.goals || []).length} target. <b>Semua data yang ada di akun ini akan DIGANTI</b> dan tindakan ini tidak bisa dibatalkan. Impor hanya bisa dilakukan sekali.`, async () => {
+    const b = $('cy'); b.disabled = true; b.textContent = 'Mengimpor…';
+    const r = await call('importLegacy', d, true);
+    if (!r.ok) { cl(); return er.textContent = r.msg; }
+    const p = r.report; mdl('Impor selesai', `<p>${p.wallets} dompet, ${p.transactions} transaksi, ${p.budgets} anggaran, ${p.goals} target tabungan, ${p.goalLog} riwayat target, ${p.recurring} jadwal rutin berhasil dipindahkan.</p>${p.uncategorized ? `<p class="mu">${p.uncategorized} transaksi tanpa kategori yang cocok.</p>` : ''}${p.skipped.length ? `<p class="mu">Dilewati: ${esc(p.skipped.join('; '))}</p>` : ''}<button class="btn" onclick="cl();nav('ov')">Lihat Dashboard</button>`);
+    load();
+  });
 }
 async function pw() { const r = await post('/api/auth/password', { oldPassword: $('po').value, newPassword: $('pn').value }); if (r.ok) { toast('Password diganti'); $('po').value = $('pn').value = ''; } else $('er').textContent = r.msg; }
 
