@@ -24,6 +24,10 @@ async function post(path, body) {
 }
 async function call(fn, ...a) { const r = await post('/api/rpc/' + fn, { args: a }); return r.status === 401 ? { ok: false, msg: 'SESI' } : r; }
 async function boot() {
+  const q = new URLSearchParams(location.search), rt = q.get('reset'), vt = q.get('verify');
+  if (rt || vt) history.replaceState(null, '', location.pathname);   // token tidak tertinggal di bilah alamat/riwayat
+  if (rt) return resetView(rt);
+  if (vt) return verifyView(vt);
   try { const r = await fetch('/api/auth/me'); if (r.ok) { S.u = (await r.json()).user; return load(); } } catch (e) { /* tampilkan login */ }
   auth();
 }
@@ -34,7 +38,7 @@ function auth() {
   document.querySelector('#app').innerHTML = `<div class="auth card"><div class="lgx">${logoIcon(68)}</div><h2 style="text-align:center;margin:0">${r ? 'Buat Akun' : 'Welcome Back'}</h2>
   <p class="mu" style="text-align:center">${r ? 'Mulai kelola keuanganmu dengan MoneyTrack.' : 'Masuk untuk melanjutkan ke MoneyTrack.'}</p>
   ${r ? '<input id="nm" placeholder="Nama lengkap" autocomplete="name">' : ''}<input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (min. 8 karakter)" autocomplete="${r ? 'new-password' : 'current-password'}" onkeydown="if(event.key==='Enter')go()">
-  <button class="btn" style="width:100%;margin-top:10px" onclick="go()">${r ? 'Daftar' : 'Masuk'}</button>
+  ${r ? '' : '<a class="lnk" style="text-align:right;margin:6px 0 0" onclick="forgotView()">Forgot Password?</a>'}<button class="btn" style="width:100%;margin-top:10px" onclick="go()">${r ? 'Daftar' : 'Masuk'}</button>
   <a class="lnk" onclick="S.mode='${r ? 'login' : 'reg'}';auth()">${r ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar'}</a><div id="er" class="er"></div></div><div id="ts"></div>`;
 }
 async function go() {
@@ -66,6 +70,7 @@ function render() {
   <main class="${S.last === S.p ? 'st' : ''}">${{ ov, tx, wl, bg, gl, an, rt, rc, st, wd, gd }[S.p]()}</main><div id="md"></div><div id="ts"></div>`;
   if (S.p == 'ov' || S.p == 'an') charts();
   if (S.p == 'ov') trend();
+  if (S.p == 'st') loadPf();
   fx();
 }
 
@@ -244,11 +249,107 @@ function rc() {
   return `<h1>Recurring Transactions</h1><div class="card" style="max-width:720px">${S.d.rec.map(r => `<div class="row"><div><b>${esc(r.note || r.cat)}</b><div class="mu">${r.freq} · berikutnya ${r.next} · ${esc(wn(r.wallet))}</div></div><div style="text-align:right"><b class="${r.type == 'income' ? 'inc' : 'exp'}">${rp(r.amount)}</b><div><button class="btn g s" onclick="delRec('${r.id}')">Hapus</button></div></div></div>`).join('') || '<p class="mu">Belum ada transaksi rutin.</p>'}<button class="btn" onclick="recForm()">+ Tambah Rutin</button></div>`;
 }
 async function delRec(id) { const r = await call('delRec', id); if (r.ok) load(); else toast(r.msg); }
+// ---------- Lupa password, reset password, verifikasi email baru ----------
+const pwScore = p => { let s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++; if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++; return Math.min(4, s); };
+function strength(inp, id) { const s = inp.value ? pwScore(inp.value) : 0; $(id).innerHTML = `<i class="s${s}" style="width:${s * 25}%"></i>`; $(id + 't').textContent = ['', 'Lemah', 'Sedang', 'Baik', 'Kuat'][s]; }
+function showPw(ids, btn) { const on = $(ids[0]).type == 'password'; ids.forEach(i => { $(i).type = on ? 'text' : 'password'; }); btn.textContent = on ? 'Sembunyikan' : 'Tampilkan'; }
+const sbar = id => `<div class="sbar"><div class="sbi" id="${id}"></div><span class="mu" id="${id}t"></span></div>`;
+function plain(html) { document.querySelector('#app').innerHTML = `<div class="auth card"><div class="lgx">${logoIcon(68)}</div>${html}</div><div id="ts"></div>`; }
+function forgotView() {
+  plain(`<h2 style="text-align:center;margin:0">Forgot Your Password?</h2><p class="mu" style="text-align:center">Masukkan email akun Anda. Jika terdaftar, kami akan mengirim tautan untuk mengatur ulang password.</p>
+  <input id="fe" type="email" placeholder="Email" autocomplete="email" onkeydown="if(event.key==='Enter')sendForgot()"><button class="btn" id="fb" style="width:100%;margin-top:10px" onclick="sendForgot()">Send Reset Link</button>
+  <a class="lnk" onclick="S.mode='login';auth()">← Kembali ke Login</a><div id="er" class="er"></div>`);
+}
+async function sendForgot() {
+  const e = $('fe').value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) return $('er').textContent = 'Masukkan email yang valid.';
+  const b = $('fb'); b.disabled = true; b.textContent = 'Mengirim…'; const r = await post('/api/auth/forgot', { email: e });
+  if (!r.ok) { b.disabled = false; b.textContent = 'Send Reset Link'; return $('er').textContent = r.msg; }
+  plain(`<h2 style="text-align:center;margin:0">Periksa Email Anda</h2><p class="mu" style="text-align:center">${esc(r.message)}</p><p class="mu" style="text-align:center">Tautan berlaku 30 menit dan hanya bisa dipakai sekali.</p><button class="btn" style="width:100%;margin-top:10px" onclick="S.mode='login';auth()">Kembali ke Login</button>`);
+}
+function resetView(token) {
+  S.rt = token;
+  plain(`<h2 style="text-align:center;margin:0">Atur Password Baru</h2><p class="mu" style="text-align:center">Buat password baru untuk akun Anda.</p>
+  <input id="np" type="password" placeholder="New Password (min. 8 karakter)" autocomplete="new-password" oninput="strength(this,'sb')">${sbar('sb')}
+  <input id="cp" type="password" placeholder="Confirm New Password" autocomplete="new-password" onkeydown="if(event.key==='Enter')doReset()">
+  <a class="lnk" style="text-align:right;margin:2px 0 6px" onclick="showPw(['np','cp'],this)">Tampilkan</a><button class="btn" id="rb" style="width:100%" onclick="doReset()">Reset Password</button>
+  <a class="lnk" onclick="S.mode='login';auth()">← Kembali ke Login</a><div id="er" class="er"></div>`);
+}
+async function doReset() {
+  const p = $('np').value, c = $('cp').value, er = $('er'); er.textContent = '';
+  if (p.length < 8) return er.textContent = 'Password minimal 8 karakter.'; if (p !== c) return er.textContent = 'Konfirmasi password tidak sama.';
+  const b = $('rb'); b.disabled = true; b.textContent = 'Memproses…'; const r = await post('/api/auth/reset', { token: S.rt, password: p });
+  if (!r.ok) { b.disabled = false; b.textContent = 'Reset Password'; er.innerHTML = esc(r.msg) + (r.status == 400 && /tautan/i.test(r.msg) ? ' <a class="lnk" style="display:inline" onclick="forgotView()">Minta tautan baru</a>' : ''); return; }
+  S.rt = null; S.mode = 'login'; auth(); toast('Password berhasil diperbarui. Silakan masuk.');
+}
+async function verifyView(token) {
+  plain('<h2 style="text-align:center;margin:0">Memverifikasi email…</h2>'); const r = await post('/api/auth/verify-email', { token });
+  plain(r.ok ? `<h2 style="text-align:center;margin:0">Email Berhasil Diperbarui</h2><p class="mu" style="text-align:center">Mulai sekarang masuk dengan <b>${esc(r.email)}</b>.</p><button class="btn" style="width:100%;margin-top:10px" onclick="location.replace('/')">Lanjutkan</button>`
+    : `<h2 style="text-align:center;margin:0">Verifikasi Gagal</h2><p class="er" style="text-align:center">${esc(r.msg)}</p><button class="btn" style="width:100%;margin-top:10px" onclick="location.replace('/')">Kembali</button>`);
+}
+// ---------- Profil ----------
+function avHtml(p, s) { const n = esc((p.name || '?').trim().slice(0, 1).toUpperCase()); return p.avatar ? `<img class="av" style="width:${s}px;height:${s}px" src="${esc(p.avatar)}" alt="Foto profil">` : `<div class="av ini" style="width:${s}px;height:${s}px;font-size:${Math.round(s / 2.4)}px">${n}</div>`; }
+function pfHtml() {
+  const p = S.pf; if (!p) return '<p class="mu">Memuat profil…</p>';
+  return `<div class="pfh">${avHtml(p, 84)}<div><h2 style="margin:0">${esc(p.name)}</h2><div class="mu">${p.username ? '@' + esc(p.username) : 'Belum ada username'}</div></div></div>
+  <div class="row"><span class="mu">Email</span><b>${esc(p.email)}</b></div><div class="row"><span class="mu">Nomor telepon</span><b>${esc(p.phone) || '-'}</b></div><div class="row"><span class="mu">Bergabung</span><b>${esc(p.joined)}</b></div>
+  <div class="flt" style="margin-top:14px"><button class="btn s" onclick="pfForm()">Edit Profile</button><button class="btn s g" onclick="emForm()">Change Email</button><button class="btn s g" onclick="pwForm()">Change Password</button></div>`;
+}
+async function loadPf() {
+  const r = await call('getProfile'); if (r.msg == 'SESI') { S.t = null; return auth(); } if (!r.ok) return;
+  S.pf = r.profile; if (S.p == 'st' && $('pfc')) $('pfc').innerHTML = pfHtml();
+}
 function st() {
   const t = document.documentElement.dataset.theme;
-  return `<h1>Settings</h1><div class="grid"><div class="card"><h3>Profil</h3><p><b>${esc(S.u.name)}</b><br><span class="mu">Peran: ${esc(S.u.role)}</span></p><h3>Tema</h3><button class="btn ${t == 'light' ? '' : 'g'}" onclick="theme('light');render()">Terang</button> <button class="btn ${t == 'dark' ? '' : 'g'}" onclick="theme('dark');render()">Gelap</button></div>
-  <div class="card"><h3>Ganti Password</h3><input id="po" type="password" placeholder="Password lama"><input id="pn" type="password" placeholder="Password baru (min. 8)"><button class="btn" style="width:100%;margin-top:10px" onclick="pw()">Simpan</button><div id="er" class="er"></div></div>
+  return `<h1>Settings</h1><div class="grid"><div class="card c2"><h3>Profile</h3><div id="pfc">${pfHtml()}</div></div>
+  <div class="card"><h3>Tema</h3><button class="btn ${t == 'light' ? '' : 'g'}" onclick="theme('light');render()">Terang</button> <button class="btn ${t == 'dark' ? '' : 'g'}" onclick="theme('dark');render()">Gelap</button></div>
   <div class="card"><h3>Impor Data Lama</h3><p class="mu">Pindahkan data dari versi Google Script. Pilih berkas <b>moneytrack-export.json</b> hasil ekspor.</p><input id="imf" type="file" accept=".json,application/json"><button class="btn" style="width:100%;margin-top:10px" onclick="impStart()">Impor</button><div id="ier" class="er"></div></div></div>`;
+}
+function pfForm() {
+  const p = S.pf; S.av = undefined;
+  mdl('Edit Profile', `<div class="pfh"><div id="avw">${avHtml(p, 72)}</div><div><input id="avf" type="file" accept="image/jpeg,image/png,image/webp" onchange="pickAv(this)"><a class="lnk" style="text-align:left;margin:2px 0 0" onclick="S.av='';$('avw').innerHTML=avHtml({name:$('pfn').value},72)">Hapus foto</a></div></div>
+  <input id="pfn" placeholder="Nama lengkap" maxlength="60" value="${esc(p.name)}"><input id="pfu" placeholder="Username (opsional)" maxlength="20" autocapitalize="none" value="${esc(p.username)}"><input id="pfp" type="tel" placeholder="Nomor telepon (opsional)" value="${esc(p.phone)}">
+  <button class="btn" id="pfs" onclick="saveProfile()">Save Changes</button><button class="btn g" onclick="cl()">Cancel</button>`);
+}
+function pickAv(inp) {
+  const f = inp.files && inp.files[0]; if (!f) return; if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return $('er').textContent = 'Format foto harus JPG, PNG, atau WebP.';
+  const img = new Image(); img.onerror = () => { $('er').textContent = 'Foto tidak dapat dibaca.'; };
+  img.onload = () => {   // dipotong persegi dan dikecilkan ke 256 px agar ringan disimpan
+    const c = document.createElement('canvas'), s = Math.min(img.width, img.height); c.width = c.height = 256;
+    c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256); URL.revokeObjectURL(img.src);
+    S.av = c.toDataURL('image/jpeg', 0.85); $('er').textContent = ''; $('avw').innerHTML = avHtml({ name: $('pfn').value, avatar: S.av }, 72);
+  };
+  img.src = URL.createObjectURL(f);
+}
+async function saveProfile() {
+  const n = $('pfn').value.trim(), u = $('pfu').value.trim().toLowerCase(), ph = $('pfp').value.replace(/[\s-]/g, ''), er = $('er');
+  if (!n) return er.textContent = 'Nama lengkap wajib diisi.';
+  if (u && !/^[a-z0-9_.]{3,20}$/.test(u)) return er.textContent = 'Username 3–20 karakter: huruf kecil, angka, titik, atau garis bawah.';
+  if (ph && !/^\+?[0-9]{8,15}$/.test(ph)) return er.textContent = 'Nomor telepon tidak valid (8–15 digit).';
+  const b = $('pfs'); b.disabled = true; b.textContent = 'Menyimpan…';
+  let r = await call('updProfile', { name: n, username: u, phone: ph }); if (r.ok && S.av !== undefined) r = await call('setAvatar', S.av);
+  if (!r.ok) { b.disabled = false; b.textContent = 'Save Changes'; return er.textContent = r.msg; }
+  S.u.name = n; cl(); toast('Profil berhasil diperbarui'); loadPf();
+}
+function emForm() {
+  mdl('Change Email', `<p class="mu">Kami mengirim tautan verifikasi ke email baru. Email akun baru berganti setelah Anda membukanya.</p><input id="ne" type="email" placeholder="Email baru" autocomplete="email"><input id="ep" type="password" placeholder="Password saat ini" autocomplete="current-password">
+  <button class="btn" id="eb" onclick="subEm()">Send Verification Link</button><button class="btn g" onclick="cl()">Cancel</button>`);
+}
+async function subEm() {
+  const e = $('ne').value.trim(), er = $('er'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) return er.textContent = 'Masukkan email yang valid.'; if (!$('ep').value) return er.textContent = 'Password saat ini wajib diisi.';
+  const b = $('eb'); b.disabled = true; b.textContent = 'Mengirim…'; const r = await post('/api/auth/email-change', { newEmail: e, password: $('ep').value });
+  if (!r.ok) { b.disabled = false; b.textContent = 'Send Verification Link'; return er.textContent = r.msg; }
+  mdl('Periksa Email Baru', `<p>${esc(r.message)}</p><button class="btn" onclick="cl()">Mengerti</button>`);
+}
+function pwForm() {
+  mdl('Change Password', `<input id="po" type="password" placeholder="Current Password" autocomplete="current-password"><input id="pn" type="password" placeholder="New Password (min. 8 karakter)" autocomplete="new-password" oninput="strength(this,'psb')">${sbar('psb')}
+  <input id="pc" type="password" placeholder="Confirm New Password" autocomplete="new-password"><a class="lnk" style="text-align:right;margin:2px 0 6px" onclick="showPw(['po','pn','pc'],this)">Tampilkan</a>
+  <button class="btn" id="pwb" onclick="subPw()">Save Password</button><button class="btn g" onclick="cl()">Cancel</button>`);
+}
+async function subPw() {
+  const er = $('er'), n = $('pn').value; if (!$('po').value) return er.textContent = 'Password saat ini wajib diisi.'; if (n.length < 8) return er.textContent = 'Password baru minimal 8 karakter.'; if (n !== $('pc').value) return er.textContent = 'Konfirmasi password tidak sama.';
+  const b = $('pwb'); b.disabled = true; b.textContent = 'Menyimpan…'; const r = await post('/api/auth/password', { oldPassword: $('po').value, newPassword: n });
+  if (!r.ok) { b.disabled = false; b.textContent = 'Save Password'; return er.textContent = r.msg; }
+  cl(); toast('Password berhasil diubah');
 }
 async function impStart() {
   const f = $('imf').files && $('imf').files[0], er = $('ier'); er.textContent = '';
@@ -263,7 +364,6 @@ async function impStart() {
     load();
   });
 }
-async function pw() { const r = await post('/api/auth/password', { oldPassword: $('po').value, newPassword: $('pn').value }); if (r.ok) { toast('Password diganti'); $('po').value = $('pn').value = ''; } else $('er').textContent = r.msg; }
 
 S.td = 7;
 async function trend() {
