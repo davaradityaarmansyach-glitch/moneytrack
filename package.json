@@ -8,5 +8,5 @@
     "migrate": "node scripts/migrate.js",
     "test": "node --test"
   },
-  "dependencies": { "pg": "^8.13.0" }
+  "dependencies": { "nodemailer": "^6.9.16", "pg": "^8.13.0" }
 }
